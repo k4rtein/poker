@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07130f" />
+  <meta name="description" content="Poker 3D Online — meja kartu premium dengan lawan AI dan kontrol kartu 3D langsung." />
+  <title>Poker 3D Online</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- ==================== FULLSCREEN 3D WEBGL SCENE ==================== -->
+  <div id="threeCanvasContainer"></div>
+  <p id="gameControlsHelp" class="sr-only">Fokus pada meja 3D, gunakan panah kiri dan kanan atau Home dan End untuk menelusuri kartu, lalu tekan Enter atau Spasi untuk memilihnya. Tekan Escape untuk membatalkan pilihan.</p>
+  <div id="accessibilityAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="specialCutscene" class="special-cutscene" aria-hidden="true">
+    <div class="special-cutscene__stage" aria-hidden="true">
+      <div class="special-cutscene__ring special-cutscene__ring--outer"></div>
+      <div class="special-cutscene__ring special-cutscene__ring--inner"></div>
+      <div class="special-cutscene__ring special-cutscene__ring--pulse"></div>
+      <div class="special-cutscene__holo-card special-cutscene__holo-card--left">
+        <span>♠</span><strong>2</strong><i></i>
+      </div>
+      <div class="special-cutscene__holo-card special-cutscene__holo-card--right">
+        <span>♦</span><strong>A</strong><i></i>
+      </div>
+      <div class="special-cutscene__core-card">
+        <span class="special-cutscene__core-sigil"></span>
+        <i></i>
+      </div>
+      <div class="special-cutscene__shards">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </div>
+    <div class="special-cutscene__flash"></div>
+    <div class="special-cutscene__bar special-cutscene__bar--top"></div>
+    <div class="special-cutscene__bar special-cutscene__bar--bottom"></div>
+    <div class="special-cutscene__content" role="status" aria-live="assertive" aria-atomic="true">
+      <span id="specialCutsceneKicker"></span>
+      <strong id="specialCutsceneTitle"></strong>
+      <p id="specialCutsceneSubtitle"></p>
+    </div>
+  </div>
+  <div id="roundOutcomeCutscene" class="round-outcome" aria-hidden="true">
+    <div class="round-outcome__particles" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+    <div class="round-outcome__panel" role="status" aria-live="assertive" aria-atomic="true">
+      <span id="roundOutcomeKicker" class="round-outcome__kicker"></span>
+      <span id="roundOutcomeIcon" class="round-outcome__icon" aria-hidden="true"></span>
+      <h2 id="roundOutcomeTitle"></h2>
+      <p id="roundOutcomeSubtitle"></p>
+      <span id="roundOutcomeScore" class="round-outcome__score"></span>
+    </div>
+  </div>
+
+  <!-- ==================== 3D-PROJECTED FLOATING AVATAR NAMEPLATES ==================== -->
+  <div id="projectedSeatLabelsLayer" class="fixed inset-0 z-10 pointer-events-none overflow-hidden"></div>
+
+  <!-- ==================== START MENU OVERLAY (FLOATING GLASS) ==================== -->
+  <div id="startMenu" class="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle">
+    <div class="lobby-shell my-auto">
+      <section class="lobby-hero">
+        <div class="lobby-brandmark" aria-hidden="true">♠</div>
+        <span class="lobby-eyebrow">THE PRIVATE TABLE <span>•</span> CARD ROOM</span>
+        <h1 id="lobbyTitle">Poker<br /><span>3D Online</span></h1>
+        <p class="lobby-intro">Rasakan permainan kartu di meja 3D. Atur lawan dan aturan meja, lalu mainkan kartu langsung dari tangan karaktermu.</p>
+        <div class="lobby-stats" aria-label="Fitur permainan">
+          <div><strong>01–03</strong><span>Lawan AI</span></div>
+          <div><strong>3D</strong><span>Meja Live</span></div>
+          <div><strong>30s</strong><span>Waktu Giliran</span></div>
+        </div>
+        <div class="lobby-card-art" aria-hidden="true">
+          <span class="hero-playing-card hero-card-back">♣</span>
+          <span class="hero-playing-card hero-card-middle">Q<span>♦</span></span>
+          <span class="hero-playing-card hero-card-front">A<span>♠</span></span>
+          <span class="lobby-card-pedestal"></span>
+          <span class="hero-art-glow"></span>
+        </div>
+      </section>
+
+      <section class="lobby-settings" aria-label="Pengaturan pertandingan">
+        <div class="lobby-settings-heading">
+          <div>
+            <span class="lobby-eyebrow">SEBELUM DUDUK</span>
+            <h2>Atur meja</h2>
+          </div>
+          <span class="lobby-settings-icon" aria-hidden="true">⚙</span>
+        </div>
+
+      <!-- Setting 1: Jumlah Lawan AI (MAKSIMAL 3 LAWAN) -->
+      <div class="lobby-setting">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+          Jumlah Lawan AI (Total: <span id="totalPlayersLabel" class="text-emerald-400">4 Pemain</span>)
+        </label>
+        <div class="grid grid-cols-3 gap-2.5" id="aiCountSelector" role="group" aria-label="Jumlah lawan AI">
+          <button type="button" data-count="1" aria-pressed="false" class="ai-count-btn py-2.5 rounded-full font-bold text-xs sm:text-sm border border-slate-700 bg-slate-800/70 text-slate-300 hover:border-emerald-400/60 transition">
+            1 Lawan
+          </button>
+          <button type="button" data-count="2" aria-pressed="false" class="ai-count-btn py-2.5 rounded-full font-bold text-xs sm:text-sm border border-slate-700 bg-slate-800/70 text-slate-300 hover:border-emerald-400/60 transition">
+            2 Lawan
+          </button>
+          <button type="button" data-count="3" aria-pressed="true" class="ai-count-btn py-2.5 rounded-full font-bold text-xs sm:text-sm border-2 border-emerald-400 bg-emerald-500/20 text-emerald-300 shadow-lg transition">
+            3 Lawan
+          </button>
+        </div>
+        <p id="cardDistHint" class="text-[11px] text-slate-400 mt-1.5 text-center">
+          Pembagian acak 53 kartu ke 4 pemain: 14, 13, 13, 13 kartu.
+        </p>
+      </div>
+
+      <!-- Setting 2: Kartu Joker -->
+      <div class="lobby-setting">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+          Kartu Joker (Wildcard & Kartu Tertinggi)
+        </label>
+        <div class="grid grid-cols-2 gap-2.5" role="group" aria-label="Pengaturan kartu Joker">
+          <button type="button" id="jokerOnBtn" aria-pressed="true" class="py-2.5 px-3 rounded-full font-bold text-xs sm:text-sm border-2 border-amber-400 bg-amber-500/15 text-amber-300 flex items-center justify-center gap-2 transition">
+            <span>🎭</span> Pakai Joker (53)
+          </button>
+          <button type="button" id="jokerOffBtn" aria-pressed="false" class="py-2.5 px-3 rounded-full font-bold text-xs sm:text-sm border border-slate-700 bg-slate-800/70 text-slate-300 flex items-center justify-center gap-2 transition">
+            <span>🚫</span> Tanpa Joker (52)
+          </button>
+        </div>
+      </div>
+
+      <!-- Setting 3: Pembuka Ronde Berikutnya -->
+      <div class="lobby-setting lobby-setting-last">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+          Pembuka Ronde ke-2 & Seterusnya
+        </label>
+        <div class="grid grid-cols-2 gap-2.5" role="group" aria-label="Aturan pembuka ronde">
+          <button type="button" id="opener3SBtn" aria-pressed="true" class="py-2.5 px-3 rounded-full font-semibold text-xs border-2 border-emerald-400 bg-emerald-500/20 text-emerald-300 transition">
+            ♠ Fase Angka 3 & 3 Sekop
+          </button>
+          <button type="button" id="openerWinnerBtn" aria-pressed="false" class="py-2.5 px-3 rounded-full font-semibold text-xs border border-slate-700 bg-slate-800/70 text-slate-300 transition">
+            🏆 Juara 1 Ronde Lalu
+          </button>
+        </div>
+      </div>
+
+      <!-- Buttons -->
+      <div class="lobby-actions">
+        <button type="button" id="openRulesFromMenuBtn" class="py-3.5 px-4 rounded-full font-bold text-xs sm:text-sm bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <span aria-hidden="true">▤</span> Aturan
+        </button>
+        <button type="button" id="startGameBtn" class="py-3.5 px-5 rounded-full font-extrabold text-sm sm:text-base bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 shadow-lg shadow-emerald-950/60 transition">
+          Duduk di Meja <span aria-hidden="true">→</span>
+        </button>
+      </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== RULES MODAL ==================== -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="rules-panel">
+      <header class="rules-header">
+        <span class="rules-header__icon" aria-hidden="true">▤</span>
+        <div>
+          <h2 id="rulesTitle">Aturan Meja</h2>
+          <p>Pahami aturan permainan sebelum bermain</p>
+        </div>
+        <button type="button" id="closeRulesBtn" aria-label="Tutup buku aturan">✕</button>
+      </header>
+      <div class="rules-list">
+        <details class="rules-accordion" open>
+          <summary><span class="rules-number">1</span><span class="rules-summary__text"><strong>Kontrol 3D Langsung & Sistem Peringkat Juara</strong></span></summary>
+          <div class="rules-accordion__body rules-feature-layout">
+            <div class="rules-illustration" aria-hidden="true">
+              <span class="rules-trophy">🏆</span>
+              <span class="rules-playing-card rules-playing-card--one">A<small>♠</small></span>
+              <span class="rules-playing-card rules-playing-card--two">K<small>♥</small></span>
+              <span class="rules-platform"></span>
+            </div>
+            <div class="rules-copy">
+              <p>Ketuk/klik kartu langsung pada <strong>tangan karakter 3D kamu</strong>. Saat giliranmu, kartu terbuka lebar; saat giliran lawan, kartu sedikit merapat.</p>
+              <p>Jika ada pemain yang kartunya habis lebih dulu, ia meraih gelar <strong>Juara 1, Juara 2, dst.</strong>, dan permainan <strong>terus berlanjut hingga tersisa 1 pemain terakhir</strong>!</p>
+              <p><strong>Poin:</strong> Juara 1 mendapat 3, Juara 2 mendapat 2, Juara 3 (jika bukan pemain terakhir) mendapat 1, dan pemain terakhir 0. Setelah kamu Juara 1, kamu bisa fast-forward; urutan AI tersisa diacak dan poin tetap mengikuti peringkat.</p>
+            </div>
+          </div>
+        </details>
+
+        <details class="rules-accordion">
+          <summary><span class="rules-number">2</span><span class="rules-summary__text"><strong>Aturan Kasta & Peran Logo</strong><small>Single tanpa logo • Sekop ♠ &gt; Hati ♥ &gt; Keriting ♣ &gt; Wajik ♦</small></span></summary>
+          <div class="rules-accordion__body rules-copy">
+            <p><strong>Single (Satuan) — TANPA LOGO:</strong> Hanya membandingkan angka! Jika <code>4♦</code> keluar di meja, angka <code>4</code> lain (termasuk <code>4♠</code>) <strong>TIDAK BISA</strong> melawannya; wajib angka <code>5</code> ke atas.</p>
+            <p><strong>Logo Berlaku Untuk:</strong> <strong>Duaan (Pair)</strong>, <strong>Tigaan</strong>, dan <strong>Seri (3 angka berurutan dengan logo sama)</strong>—dibandingkan dari angka terlebih dahulu, lalu kembang tertingginya jika angkanya sama.</p>
+          </div>
+        </details>
+
+        <details class="rules-accordion">
+          <summary><span class="rules-number">3</span><span class="rules-summary__text"><strong>Pola Seri & Pola Tigaan</strong><small>Pola 5 kartu • Kombinasi seri/tigaan + pasangan</small></span></summary>
+          <div class="rules-accordion__body rules-copy">
+            <p><strong>Polo Seri (5 kartu):</strong> Gabungan <strong>Seri (3 urut dengan logo sama) + 2 barengan</strong> (misal <code>3♠-4♠-5♠ + 6-6</code>). Bandingkan Seri-nya dulu (angka &amp; logo). Jika Seri-nya sama, bandingkan <strong>2 barengannya HANYA dari angkanya</strong> (logo bebas).</p>
+            <p><strong>Polo Tigaan (5 kartu):</strong> Gabungan <strong>Tigaan + 2 barengan</strong> (misal <code>3-3-3 + 4-4</code>). Bandingkan Tigaannya dulu, lalu 2 barengannya murni berdasarkan angka tanpa logo.</p>
+          </div>
+        </details>
+
+        <details class="rules-accordion">
+          <summary><span class="rules-number">4</span><span class="rules-summary__text"><strong>Poker Stop, Bom, Joker, & Kartu Terakhir</strong><small>Aksi spesial dan aturan kartu penutup</small></span></summary>
+          <div class="rules-accordion__body rules-copy">
+            <p><strong>Pembuka ronde:</strong> Setelah fase buang 3, kombinasi pertama tidak boleh berupa <strong>BOM</strong> atau <strong>Poker Stop</strong>. Setelah kombinasi pembuka biasa dimainkan, keduanya boleh menjadi pembuka saat meja kosong.</p>
+            <p><strong>Poker Stop murni (4 berurutan satu logo):</strong> Saat membalas <strong>satu kartu</strong> <code>2</code>, meja langsung terbuka dan pemilik <code>2</code> wajib membuka kombinasi baru. Setelah kombinasinya keluar, kasta <code>2</code> menjadi yang terendah (<code>2 &lt; 3 &lt; ... &lt; A</code>).</p>
+            <p><strong>BOM (Empatan / Straight Flush 5 kartu):</strong> Bisa melawan <strong>satu kartu 2</strong> atau menjadi pembuka saat meja kosong setelah pembuka ronde; tidak bisa melawan pasangan 2. BOM langsung menurunkan angka <code>2</code> ke kasta paling rendah dan pemain BOM mendapat giliran bebas untuk membuka kombinasi baru.</p>
+            <p>Single Joker tidak bisa dilawan, jadi setelah jeda giliran 2 detik, pemain yang mengeluarkannya langsung mendapat giliran bebas lagi.</p>
+            <p>Jika tangan pemain berisi kartu lebih sedikit daripada jumlah kartu di meja, ia langsung di-skip tanpa waktu berpikir.</p>
+            <p>AI langsung Pass tanpa jeda berpikir saat menghadapi Poker Stop atau BOM. Jika Joker sudah tidak ada di tangan siapa pun, AI juga mempercepat giliran saat ada 2 di meja; setelah semua angka 2 habis dari tangan, perlakuan yang sama berlaku untuk As tertinggi, kecuali AI punya BOM atau Poker Stop.</p>
+            <p><strong>Joker & Finish:</strong> Joker menjadi Single tertinggi atau Wildcard. Jika kartu terakhir yang dimainkan mengandung Joker atau angka <code>2</code>, pemain otomatis kalah dan mendapat 0 poin; ronde tetap berlanjut.</p>
+          </div>
+        </details>
+
+        <details class="rules-accordion">
+          <summary><span class="rules-number">5</span><span class="rules-summary__text"><strong>Batas Waktu Giliran</strong><small>10 detik fase angka 3 • 30 detik giliran normal</small></span></summary>
+          <div class="rules-accordion__body rules-copy">
+            <p>Pada fase awal, kamu punya <strong>10 detik</strong> untuk membuang semua angka 3. Tombol Pass dikunci jika masih punya angka 3; saat waktu habis, semua angka 3-mu otomatis dikeluarkan. Jika tidak punya angka 3, giliran tetap otomatis dilewati.</p>
+            <p>Kamu punya <strong>30 detik</strong> untuk memilih dan mengeluarkan kartu; jika waktu habis, giliran otomatis Pass. Jika tidak ada kartu legal untuk melawan, otomatis Pass dalam <strong>3 detik</strong>.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ROUND PODIUM MODAL ==================== -->
+  <div id="roundResultModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="w-full max-w-md bg-slate-900/95 border border-emerald-400/40 rounded-3xl p-6 text-center shadow-2xl animate-pop">
+      <div id="resultTrophy" class="text-5xl mb-2">🏆</div>
+      <h2 id="resultTitle" class="text-2xl font-extrabold text-white mb-1">Klasemen Akhir Ronde 1</h2>
+      <p id="resultSubtitle" class="text-xs sm:text-sm text-slate-300 mb-4">Permainan selesai setelah tersisa 1 pemain terakhir.</p>
+
+      <div id="scoreboardList" class="space-y-2 mb-5 text-left bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800"></div>
+
+      <div class="flex gap-3">
+        <button type="button" id="backToMenuFromResultBtn" class="w-1/2 py-3 px-4 rounded-full font-bold text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Menu Utama
+        </button>
+        <button type="button" id="nextRoundBtn" class="w-1/2 py-3 px-4 rounded-full font-extrabold text-xs sm:text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg transition">
+          Ronde Berikutnya →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FLOATING HUD LAYER (NO 2D CARD DOCK) ==================== -->
+  <div class="relative z-20 flex flex-col justify-between h-dvh pointer-events-none game-hud-layer">
+
+    <!-- FLOATING TOP STATUS PILLS -->
+    <header class="w-full px-3 sm:px-5 pt-2.5 flex flex-wrap items-start justify-between gap-2 game-topbar">
+      <div class="game-status-cluster pointer-events-auto">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="roundBadge" class="px-3 py-1 rounded-full bg-slate-950/70 border border-emerald-400/40 text-emerald-300 font-extrabold text-xs backdrop-blur-md shadow-lg">
+            Ronde 1
+          </span>
+          <span id="phaseBadge" class="px-3 py-1 rounded-full bg-slate-950/70 border border-sky-400/40 text-sky-300 font-bold text-xs backdrop-blur-md shadow-lg">
+            Fase: Buang 3
+          </span>
+          <span id="pokerStopBadge" class="hidden"></span>
+        </div>
+        <div id="turnBanner" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold shadow-xl backdrop-blur-md" aria-live="polite">
+          Menyiapkan meja 3D…
+        </div>
+      </div>
+
+      <nav class="game-utility-actions flex items-center gap-1.5 pointer-events-auto" aria-label="Kontrol meja">
+        <button type="button" id="resetCamBtn" title="Reset sudut kamera 3D" aria-label="Reset sudut kamera 3D" class="px-2.5 py-1 rounded-full bg-slate-950/70 hover:bg-slate-900 text-slate-200 text-xs font-bold border border-slate-700/80 backdrop-blur-md shadow-lg transition">
+          🎥 Cam
+        </button>
+        <button type="button" id="toggleLogBtn" aria-controls="gameLogPanel" aria-expanded="false" class="px-2.5 py-1 rounded-full bg-slate-950/70 hover:bg-slate-900 text-slate-200 text-xs font-bold border border-slate-700/80 backdrop-blur-md shadow-lg transition">
+          📋 Log (<span id="logCount">0</span>)
+        </button>
+        <button type="button" id="revealAIHandsBtn" aria-pressed="false" class="hidden px-2.5 py-1 rounded-full bg-violet-950/80 hover:bg-violet-900 text-violet-200 text-xs font-bold border border-violet-400/50 backdrop-blur-md shadow-lg transition">
+          👁 Intip kartu AI
+        </button>
+        <button type="button" id="inGameRulesBtn" class="px-2.5 py-1 rounded-full bg-slate-950/70 hover:bg-slate-900 text-slate-200 text-xs font-bold border border-slate-700/80 backdrop-blur-md shadow-lg transition">
+          📜 Aturan
+        </button>
+        <button type="button" id="inGameMenuBtn" class="px-2.5 py-1 rounded-full bg-rose-950/75 hover:bg-rose-900 text-rose-200 text-xs font-bold border border-rose-700/60 backdrop-blur-md shadow-lg transition">
+          Menu
+        </button>
+      </nav>
+    </header>
+
+    <!-- FLOATING TABLE STATUS AND LAST PLAY -->
+    <div class="game-overlays flex flex-col items-center px-3 pt-1 relative">
+
+      <!-- Pending Poker Stop Warning Pill -->
+      <div id="pendingPokerStopBanner" class="hidden mb-1.5 px-4 py-1 rounded-full bg-amber-950/85 border border-amber-400/75 text-amber-200 text-xs font-bold text-center shadow-xl backdrop-blur-md animate-pulse">
+        ⚠️ POKER STOP TERTUNDA! <span id="pending2PlayerName">Pemain</span> wajib membuka kombinasi sebelum angka 2 turun kasta!
+      </div>
+
+      <!-- Last play description is kept separate from the 3D cards on the table -->
+      <div id="tableFloatingCombo" class="hidden pointer-events-none">
+        <div id="tableComboHeader" class="px-3.5 py-2 rounded-full bg-slate-950/80 border border-sky-300/50 text-xs sm:text-sm font-extrabold text-slate-100 backdrop-blur-md shadow-xl"></div>
+        <div id="tableSubNote" class="mt-1 px-3 py-1 rounded-full bg-amber-950/80 text-[11px] font-semibold text-amber-200 backdrop-blur-md empty:hidden"></div>
+      </div>
+
+      <!-- Floating Collapsible Log Drawer -->
+      <aside id="gameLogPanel" class="hidden flex-col w-72 sm:w-80 max-h-56 bg-slate-950/85 border border-slate-700/80 rounded-2xl p-3 shadow-2xl backdrop-blur-md pointer-events-auto absolute right-3 top-2 z-30" role="region" aria-label="Log pertandingan">
+        <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-800">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">Log Wasit & Meja</span>
+          <button type="button" id="closeLogPanelBtn" aria-label="Tutup log pertandingan" class="text-xs text-slate-400 hover:text-white font-bold">✕</button>
+        </div>
+        <div id="gameLogList" class="flex-1 overflow-y-auto space-y-1.5 text-xs pr-1"></div>
+      </aside>
+    </div>
+
+    <!-- Floating Toast Container -->
+    <div id="toastContainer" class="fixed top-14 left-1/2 -translate-x-1/2 z-40 pointer-events-none w-[92%] max-w-md flex flex-col items-center gap-1.5" aria-live="polite" aria-atomic="true"></div>
+    <div id="lowTimeAura" class="low-time-aura" aria-hidden="true"></div>
+
+    <aside id="aiHandPeekPanel" class="ai-hand-peek hidden" aria-hidden="true" aria-label="Kartu AI yang terbuka">
+      <div class="ai-hand-peek__heading">
+        <div>
+          <span>KARTU LAWAN</span>
+          <strong>Intip tangan AI</strong>
+        </div>
+        <span id="aiPeekPlayerCount" class="ai-hand-peek__count"></span>
+      </div>
+      <div id="aiPeekHandsList" class="ai-hand-peek__list"></div>
+    </aside>
+
+    <!-- ==================== COMPACT FLOATING BOTTOM ACTION PILLS (NO 2D CARDS!) ==================== -->
+    <section id="playerDock" class="w-full max-w-3xl mx-auto px-3 pb-3 sm:pb-5 pointer-events-none flex flex-col items-center gap-2" aria-label="Kontrol giliran pemain" tabindex="-1">
+
+      <!-- Floating Selection & 3D Hand Posture Pill -->
+      <div class="flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto player-status-row">
+        <span id="humanCardCountBadge" class="px-3 py-1 rounded-full bg-slate-950/75 border border-slate-700/80 text-emerald-300 text-xs font-extrabold backdrop-blur-md shadow-md">
+          0 Kartu
+        </span>
+        <span id="humanTurnTimerBadge" class="hidden px-3 py-1 rounded-full bg-amber-950/85 border border-amber-400/50 text-amber-200 text-xs font-extrabold backdrop-blur-md shadow-md"></span>
+        <span id="playableCountBadge" class="hidden px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 text-xs font-bold backdrop-blur-md shadow-md">
+          ✨ 0 Opsi Counter
+        </span>
+        <div id="selectionPreviewBadge" class="px-3.5 py-1 rounded-full bg-slate-950/75 border border-slate-700/80 text-xs font-semibold text-slate-200 backdrop-blur-md shadow-md" aria-live="polite">
+          Ketuk kartu di tangan 3D kamu
+        </div>
+      </div>
+
+      <!-- Floating Action Buttons (Shows ONLY PASS button when human has 0 legal moves) -->
+      <div id="floatingActionControls" class="flex flex-wrap items-center justify-center gap-2 pointer-events-auto" role="group" aria-label="Aksi giliran">
+        <button type="button" id="fastForwardBtn" disabled class="hidden py-2.5 px-4 rounded-full font-extrabold text-xs sm:text-sm bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 shadow-xl transition">
+          ⏩ Lewati sisa AI
+        </button>
+        <button type="button" id="playBtn" disabled aria-label="Mainkan kartu terpilih" class="py-2.5 sm:py-3 px-6 rounded-full font-extrabold text-xs sm:text-sm bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-900/75 disabled:text-slate-500 disabled:border disabled:border-slate-700/70 text-slate-950 shadow-xl backdrop-blur-md transition">
+          <span aria-hidden="true">▰</span> Mainkan Kartu
+        </button>
+        <button type="button" id="passBtn" disabled aria-label="Pass giliran" class="py-2.5 px-5 rounded-full font-bold text-xs sm:text-sm bg-slate-950/80 hover:bg-slate-900 disabled:opacity-35 text-amber-300 border border-amber-400/40 backdrop-blur-md shadow-lg transition">
+          Pass
+        </button>
+        <button type="button" id="hintBtn" disabled class="py-2.5 px-3.5 rounded-full font-bold text-xs bg-sky-950/80 hover:bg-sky-900 disabled:opacity-35 text-sky-300 border border-sky-400/50 backdrop-blur-md shadow-lg transition">
+          💡 Bantu
+        </button>
+        <button type="button" id="clearSelBtn" class="py-2.5 px-3.5 rounded-full font-semibold text-xs bg-slate-950/75 hover:bg-slate-900 text-slate-300 border border-slate-700/80 backdrop-blur-md shadow-lg transition">
+          ↺ Reset
+        </button>
+      </div>
+
+    </section>
+
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
