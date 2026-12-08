@@ -70,7 +70,7 @@
         <div class="lobby-brandmark" aria-hidden="true">♠</div>
         <span class="lobby-eyebrow">THE PRIVATE TABLE <span>•</span> CARD ROOM</span>
         <h1 id="lobbyTitle">Poker<br /><span>3D Online</span></h1>
-        <p class="lobby-intro">Rasakan permainan kartu di meja 3D. Atur lawan dan aturan meja, lalu mainkan kartu langsung dari tangan karaktermu.</p>
+        <p class="lobby-intro">Rasakan permainan kartu di meja 3D. Atur lawan dan aturan meja, lalu mainkan langsung dari tangan 3D atau panel kartu di ponsel.</p>
         <div class="lobby-stats" aria-label="Fitur permainan">
           <div><strong>01–03</strong><span>Lawan AI</span></div>
           <div><strong>3D</strong><span>Meja Live</span></div>
@@ -325,6 +325,35 @@
       <div id="aiPeekHandsList" class="ai-hand-peek__list"></div>
     </aside>
 
+    <section id="mobileHandPanel" class="mobile-hand-panel hidden" aria-label="Kartu yang kamu pegang">
+      <header class="mobile-hand-panel__header">
+        <div>
+          <strong>Kartu Saya</strong>
+          <span id="mobileHandCount">0 kartu</span>
+        </div>
+        <button type="button" id="closeMobileHandBtn" aria-label="Tutup kartu saya">✕</button>
+      </header>
+      <div class="mobile-hand-panel__toolbar">
+        <span>Urutkan</span>
+        <div role="group" aria-label="Urutkan kartu">
+          <button type="button" id="sortHandNormalBtn" aria-pressed="true">Normal</button>
+          <button type="button" id="sortHandComboBtn" aria-pressed="false">Kombinasi</button>
+        </div>
+      </div>
+      <div class="mobile-hand-panel__legend" aria-label="Penanda legalitas kartu">
+        <span><i class="is-playable"></i>Bisa dimainkan</span>
+        <span><i class="is-unplayable"></i>Tidak legal</span>
+      </div>
+      <div id="mobileHandCards" class="mobile-hand-panel__cards" role="group" aria-label="Pilih kartu untuk dimainkan"></div>
+      <footer class="mobile-hand-panel__footer">
+        <span id="mobileHandSelection" aria-live="polite">Pilih kartu</span>
+        <div>
+          <button type="button" id="clearMobileHandBtn">Reset</button>
+          <button type="button" id="playMobileHandBtn" disabled>Mainkan</button>
+        </div>
+      </footer>
+    </section>
+
     <!-- ==================== COMPACT FLOATING BOTTOM ACTION PILLS (NO 2D CARDS!) ==================== -->
     <section id="playerDock" class="w-full max-w-3xl mx-auto px-3 pb-3 sm:pb-5 pointer-events-none flex flex-col items-center gap-2" aria-label="Kontrol giliran pemain" tabindex="-1">
 
@@ -333,12 +362,15 @@
         <span id="humanCardCountBadge" class="px-3 py-1 rounded-full bg-slate-950/75 border border-slate-700/80 text-emerald-300 text-xs font-extrabold backdrop-blur-md shadow-md">
           0 Kartu
         </span>
+        <button type="button" id="mobileHandToggleBtn" class="mobile-hand-toggle" aria-controls="mobileHandPanel" aria-expanded="false">
+          🂠 Lihat kartu
+        </button>
         <span id="humanTurnTimerBadge" class="hidden px-3 py-1 rounded-full bg-amber-950/85 border border-amber-400/50 text-amber-200 text-xs font-extrabold backdrop-blur-md shadow-md"></span>
         <span id="playableCountBadge" class="hidden px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 text-xs font-bold backdrop-blur-md shadow-md">
           ✨ 0 Opsi Counter
         </span>
         <div id="selectionPreviewBadge" class="px-3.5 py-1 rounded-full bg-slate-950/75 border border-slate-700/80 text-xs font-semibold text-slate-200 backdrop-blur-md shadow-md" aria-live="polite">
-          Ketuk kartu di tangan 3D kamu
+          Pilih kartu di tangan 3D atau UI kartu
         </div>
       </div>
 

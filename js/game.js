@@ -1654,6 +1654,10 @@
       pendingPokerStop: false,
       pendingPokerStopOwnerId: null,
       selectedCardIds: new Set(),
+      mobileHandOpen: false,
+      mobileHandSortMode: 'normal',
+      mobileHandPreviewKey: '',
+      mobileHandPreviewMoves: [],
       isRoundOver: false,
       isTransitioning: false,
       aiThinking: false,
@@ -1732,7 +1736,7 @@
 
     function evaluateCombination(cards, pokerStopActive = state.pokerStopActive) {
       if (!cards || cards.length === 0) {
-        return { valid: false, reason: 'Ketuk kartu pada tangan 3D-mu.' };
+        return { valid: false, reason: 'Pilih kartu dari tangan 3D atau panel kartu.' };
       }
 
       const n = cards.length;
@@ -2168,7 +2172,7 @@
 
     function validateMove(player, cards) {
       if (!cards || cards.length === 0) {
-        return { valid: false, reason: 'Ketuk kartu pada tangan 3D-mu.' };
+        return { valid: false, reason: 'Pilih kartu dari tangan 3D atau panel kartu.' };
       }
 
       // PHASE 1: OPENING '3's
@@ -2502,6 +2506,10 @@
       state.pendingPokerStopOwnerId = null;
       state.firstMainLeadPending = false;
       state.selectedCardIds.clear();
+      state.mobileHandOpen = false;
+      state.mobileHandSortMode = 'normal';
+      state.mobileHandPreviewKey = '';
+      state.mobileHandPreviewMoves = [];
       state.isRoundOver = false;
       state.isTransitioning = animateDeal;
       state.isDealing = animateDeal;
@@ -2658,6 +2666,7 @@
 
     function executePlay(playerIndex, cards, combo) {
       clearAllTimers();
+      state.mobileHandOpen = false;
       const player = state.players[playerIndex];
       const specialEffect = combo.isBom
         ? 'BOM'
@@ -3540,7 +3549,7 @@
       } else if (state.phase === 'OPENING_THREES') {
         const threeCount = currentPlayer.hand.filter(c => c.rank === '3').length;
         turnBanner.textContent = threeCount > 0
-          ? `🔵 Fase Buang 3: Ketuk semua angka 3 di tangan 3D-mu (${threeCount} kartu)! ${state.humanTurnSecondsLeft}s`
+          ? `🔵 Fase Buang 3: Pilih semua angka 3 dari tangan 3D atau panel kartu (${threeCount} kartu)! ${state.humanTurnSecondsLeft}s`
           : '🔵 Fase Buang 3: Tidak punya angka 3 — klik PASS';
         turnBanner.className = `${turnClasses} bg-sky-950/85 border border-sky-400 text-sky-200`;
       } else {
@@ -3550,10 +3559,10 @@
             ? `⚠️ Tidak ada kartu yang bisa melawan — auto-pass ${state.humanTurnSecondsLeft}s`
             : forceSpecialMove
               ? `Counter (${state.humanTurnSecondsLeft}s) • auto-main saat waktu habis.`
-              : `Pilih kartu dari tangan 3D-mu untuk melawan meja (${state.humanTurnSecondsLeft}s).`)
+              : `Pilih kartu dari tangan 3D atau panel kartu untuk melawan meja (${state.humanTurnSecondsLeft}s).`)
           : forceSpecialMove
             ? `Buka kombinasi (${state.humanTurnSecondsLeft}s) • auto-main saat waktu habis.`
-            : `Giliranmu membuka kombinasi — pilih kartu dari tangan 3D-mu (${state.humanTurnSecondsLeft}s).`;
+            : `Giliranmu membuka kombinasi — pilih kartu dari tangan 3D atau panel kartu (${state.humanTurnSecondsLeft}s).`;
         turnBanner.className = `${turnClasses} bg-emerald-950/85 border border-emerald-400/60 text-emerald-200`;
       }
 
@@ -3675,6 +3684,7 @@
       const canPlay = isHumanTurn && selectedCheck.valid && selectedIsLegal;
 
       document.getElementById('humanCardCountBadge').textContent = `${human ? human.hand.length : 0} Kartu`;
+      renderMobileHandPanel(human, isHumanTurn, selectedCards, canPlay);
       const fastForwardBtn = document.getElementById('fastForwardBtn');
       const canFastForward = Boolean(
         human &&
@@ -3709,7 +3719,7 @@
           ? (selectedIsLegal ? selectedCheck.combo.label : 'Kombinasi ini tidak bisa dimainkan sekarang')
           : selectedCheck.reason;
       } else {
-        preview.textContent = 'Ketuk kartu di tangan 3D kamu';
+        preview.textContent = 'Pilih kartu di tangan 3D atau UI kartu';
       }
 
       document.getElementById('playBtn').disabled = !canPlay;
@@ -3728,6 +3738,155 @@
         !isHumanTurn || hasOpeningThrees || mustOpenAfterPokerStop;
       document.getElementById('hintBtn').disabled = !isHumanTurn || state.cachedLegalMoves.length === 0;
       document.getElementById('clearSelBtn').disabled = !isHumanTurn || selectedCards.length === 0;
+    }
+
+    function renderMobileHandPanel(human, isHumanTurn, selectedCards, canPlay) {
+      const panel = document.getElementById('mobileHandPanel');
+      const toggle = document.getElementById('mobileHandToggleBtn');
+      const cards = document.getElementById('mobileHandCards');
+      const canView = Boolean(human && human.hand.length > 0 && !state.isRoundOver && !state.isDealing);
+      const isOpen = state.mobileHandOpen && canView;
+
+      toggle.disabled = !canView;
+      toggle.classList.toggle('is-open', isOpen);
+      toggle.setAttribute('aria-expanded', String(isOpen));
+      toggle.textContent = isOpen ? '🂠 Tutup kartu' : `🂠 Lihat kartu (${human ? human.hand.length : 0})`;
+      panel.classList.toggle('hidden', !isOpen);
+      panel.setAttribute('aria-hidden', String(!isOpen));
+      if (!isOpen) return;
+
+      document.getElementById('mobileHandCount').textContent = `${human.hand.length} kartu`;
+      document.getElementById('mobileHandSelection').textContent = selectedCards.length
+        ? `${selectedCards.length} dipilih`
+        : isHumanTurn ? 'Pilih kartu' : 'Menunggu giliran';
+      document.getElementById('playMobileHandBtn').disabled = !canPlay;
+      document.getElementById('clearMobileHandBtn').disabled = !isHumanTurn || selectedCards.length === 0;
+      const legalMoves = getMobileHandPreviewMoves(human, isHumanTurn);
+      const playableIds = new Set(legalMoves.flatMap(move => move.cards.map(card => card.id)));
+      const playableSignature = [...playableIds].sort().join(',');
+      document.getElementById('sortHandNormalBtn').setAttribute(
+        'aria-pressed',
+        String(state.mobileHandSortMode === 'normal')
+      );
+      document.getElementById('sortHandComboBtn').setAttribute(
+        'aria-pressed',
+        String(state.mobileHandSortMode === 'combination')
+      );
+
+      const renderKey = `${human.hand.map(card => `${card.id}:${state.selectedCardIds.has(card.id) ? 1 : 0}`).join('|')}|${playableSignature}|${isHumanTurn}|${state.mobileHandSortMode}`;
+      if (cards.dataset.renderKey === renderKey) return;
+      cards.dataset.renderKey = renderKey;
+      cards.replaceChildren();
+
+      human.hand.forEach(card => {
+        const selected = state.selectedCardIds.has(card.id);
+        const isPlayable = playableIds.has(card.id);
+        const cardButton = document.createElement('button');
+        cardButton.type = 'button';
+        cardButton.className = [
+          'mobile-hand-card',
+          selected ? 'is-selected' : '',
+          isPlayable ? 'is-playable' : 'is-unplayable',
+          card.isJoker || ['H', 'D'].includes(card.suit) ? 'is-red' : ''
+        ].filter(Boolean).join(' ');
+        cardButton.disabled = !isHumanTurn;
+        cardButton.setAttribute(
+          'aria-label',
+          `${formatCardShort(card)}, ${isPlayable ? 'bisa dimainkan' : 'tidak legal'}${selected ? ', dipilih' : ''}`
+        );
+        cardButton.setAttribute('aria-pressed', String(selected));
+        cardButton.title = formatCardShort(card);
+
+        const rank = document.createElement('span');
+        rank.textContent = card.isJoker ? 'JK' : card.rank;
+        const suit = document.createElement('span');
+        suit.textContent = card.isJoker ? '★' : getSuitObj(card.suit).symbol;
+        cardButton.append(rank, suit);
+        cardButton.addEventListener('click', () => toggleHuman3DCardSelection(card.id));
+        cards.appendChild(cardButton);
+      });
+    }
+
+    function getMobileHandPreviewMoves(human, isHumanTurn) {
+      if (isHumanTurn) return state.cachedLegalMoves;
+
+      const handKey = human.hand.map(card => card.id).sort().join(',');
+      const tableKey = state.tableCombo
+        ? [
+            state.tableCombo.type,
+            state.tableCombo.mainValue,
+            state.tableCombo.secondaryValue,
+            state.tableCombo.suitPower,
+            state.tableCombo.cards.map(card => card.id).sort().join(',')
+          ].join(':')
+        : '';
+      const key = [
+        state.phase,
+        handKey,
+        tableKey,
+        state.pokerStopActive,
+        state.pendingPokerStop,
+        state.pendingPokerStopOwnerId,
+        state.firstMainLeadPending
+      ].join('|');
+
+      if (state.mobileHandPreviewKey !== key) {
+        state.mobileHandPreviewKey = key;
+        state.mobileHandPreviewMoves = generateAllLegalMoves(human);
+      }
+      return state.mobileHandPreviewMoves;
+    }
+
+    function sortHumanHand(mode) {
+      const human = state.players[0];
+      if (!human || human.hand.length === 0) return;
+
+      state.mobileHandSortMode = mode;
+      const normalOrder = sortCardsByRank(human.hand);
+      let sortedHand = normalOrder;
+      if (mode === 'combination') {
+        const isHumanTurn = state.currentTurnIndex === 0 &&
+          !state.isRoundOver &&
+          !state.isTransitioning &&
+          human.finishRank === null;
+        const moves = [...getMobileHandPreviewMoves(human, isHumanTurn)];
+        const typeOrder = {
+          BOM: 0,
+          POKER_STOP: 1,
+          POLO_TIGAAN: 2,
+          POLO_SERI: 3,
+          TIGAAN: 4,
+          SERI: 5,
+          PAIR: 6,
+          OPENING_THREE: 7,
+          SINGLE: 8
+        };
+        moves.sort((a, b) =>
+          b.cards.length - a.cards.length ||
+          (typeOrder[a.combo.type] ?? 99) - (typeOrder[b.combo.type] ?? 99) ||
+          (a.combo.mainValue ?? 0) - (b.combo.mainValue ?? 0) ||
+          String(a.combo.label || a.combo.type).localeCompare(String(b.combo.label || b.combo.type))
+        );
+
+        const normalIndex = new Map(normalOrder.map((card, index) => [card.id, index]));
+        const orderedIds = new Set();
+        moves.forEach(move => {
+          [...move.cards]
+            .sort((a, b) => normalIndex.get(a.id) - normalIndex.get(b.id))
+            .forEach(card => orderedIds.add(card.id));
+        });
+        sortedHand = [
+          ...normalOrder.filter(card => orderedIds.has(card.id)),
+          ...normalOrder.filter(card => !orderedIds.has(card.id))
+        ];
+      }
+
+      const changed = sortedHand.some((card, index) => card.id !== human.hand[index].id);
+      if (changed) {
+        human.hand = sortedHand;
+        sync3DSeatsAndHands();
+      }
+      renderAll();
     }
 
     function renderLog() {
@@ -3823,6 +3982,7 @@
         showToast('Kombinasi ini tidak bisa dimainkan sekarang.', 'rose');
         return;
       }
+      state.mobileHandOpen = false;
       executePlay(0, cards, result.combo);
     }
 
@@ -3834,6 +3994,7 @@
         return;
       }
       state.selectedCardIds.clear();
+      state.mobileHandOpen = false;
       updateHuman3DCardHighlights();
       executePass(0);
     }
@@ -3863,6 +4024,7 @@
       state.isTransitioning = false;
       state.isDealing = false;
       state.selectedCardIds.clear();
+      state.mobileHandOpen = false;
       document.getElementById('roundResultModal').classList.add('hidden');
       document.getElementById('startMenu').classList.remove('hidden', 'is-leaving');
       if (threeState.renderer) threeState.renderer.domElement.tabIndex = -1;
@@ -3920,6 +4082,12 @@
           closeRules();
           return;
         }
+        if (event.key === 'Escape' && state.mobileHandOpen) {
+          state.mobileHandOpen = false;
+          renderActionHUD();
+          document.getElementById('mobileHandToggleBtn').focus();
+          return;
+        }
         const logPanel = document.getElementById('gameLogPanel');
         if (event.key === 'Escape' && !logPanel.classList.contains('hidden')) {
           logPanel.classList.add('hidden');
@@ -3947,6 +4115,19 @@
         }, LOBBY_EXIT_DURATION_MS);
       });
       document.getElementById('playBtn').addEventListener('click', playHumanSelection);
+      document.getElementById('mobileHandToggleBtn').addEventListener('click', () => {
+        state.mobileHandOpen = !state.mobileHandOpen;
+        renderActionHUD();
+      });
+      document.getElementById('closeMobileHandBtn').addEventListener('click', () => {
+        state.mobileHandOpen = false;
+        renderActionHUD();
+        document.getElementById('mobileHandToggleBtn').focus();
+      });
+      document.getElementById('playMobileHandBtn').addEventListener('click', playHumanSelection);
+      document.getElementById('clearMobileHandBtn').addEventListener('click', clearHumanSelection);
+      document.getElementById('sortHandNormalBtn').addEventListener('click', () => sortHumanHand('normal'));
+      document.getElementById('sortHandComboBtn').addEventListener('click', () => sortHumanHand('combination'));
       document.getElementById('passBtn').addEventListener('click', passHumanTurn);
       document.getElementById('fastForwardBtn').addEventListener('click', fastForwardRemainingAI);
       document.getElementById('revealAIHandsBtn').addEventListener('click', () => {
